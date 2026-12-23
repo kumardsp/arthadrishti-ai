@@ -38,9 +38,9 @@ def _parse_section_table(soup: BeautifulSoup, section_id: str) -> pd.DataFrame:
     if df.empty:
         return df
 
-    df.rename(columns={df.columns[0]: "Metric"}, inplace=True)
+    df = df.rename(columns={df.columns[0]: "Metric"})
     df["Metric"] = df["Metric"].str.replace("+", "", regex=False).str.strip()
-    df.set_index("Metric", inplace=True)
+    df = df.set_index("Metric")
     return df
 
 def _extract_year_value(df: pd.DataFrame, metric_candidates: list, col_name: str) -> float:
@@ -85,7 +85,11 @@ def backfill_deep_history(nse_symbol: str):
         return
 
     # Filter columns like 'Mar 2015', 'Mar 2016', ..., 'Mar 2026' (exclude 'TTM')
-    year_cols = [c for c in cf_df.columns if c.startswith("Mar ") and c.split()[-1].isdigit()]
+    valid_months = ("Mar ", "Dec ", "Jun ", "Sep ")
+    year_cols = [c for c in cf_df.columns if c.startswith(valid_months) and c.split()[-1].isdigit()]
+    if not year_cols:
+        logger.warning(f"[{nse_symbol}] No completed fiscal year columns found; skipping.")
+        return
 
     upsert_fin_sql = text("""
         INSERT INTO annual_financials (
@@ -203,7 +207,19 @@ def _persist_vintage_cohorts(nse_symbol: str, history: list[AnnualFinancialRecor
 
 def backfill_all_registered_companies():
     with engine.connect() as conn:
-        symbols = [r[0] for r in conn.execute(text("SELECT nse_symbol FROM companies ORDER BY mcap_rank")).fetchall()]
+        symbols = [
+            r[0]
+            for r in conn.execute(
+                text("""
+                    SELECT c.nse_symbol
+                    FROM companies c
+                    LEFT JOIN annual_financials af ON c.nse_symbol = af.nse_symbol
+                    GROUP BY c.nse_symbol, c.mcap_rank
+                    HAVING COUNT(af.fiscal_year) < 10
+                    ORDER BY c.mcap_rank ASC NULLS LAST
+                """)
+            ).fetchall()
+        ]
 
     for sym in symbols:
         try:

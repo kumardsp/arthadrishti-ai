@@ -47,3 +47,48 @@
               |           Streamlit + Plotly UI (localhost:8501)        |
               +---------------------------------------------------------+
 
+## Quickstart & Daily Operations Runbook
+
+### 1. Start Local Infrastructure (Manual-Boot Safe)
+```bash
+sudo systemctl start docker
+cd ~/projects/arthadrishti-ai
+source .venv/bin/activate
+make db-up
+```
+
+### 2. Refresh Data & Generate Top 10 Leaderboards
+```bash
+# 1. Nifty 500 market-cap tiering & Pure Bank Cash financials
+python3 -m src.ingestion.nifty500_loader
+
+# 2. Deep 12+ year financial history & Annual Cash Vintage cohorts
+python3 -m src.ingestion.deep_history_loader
+
+# 3. Indian financial news & policy sentiment (RTX 3060 FinBERT + BGE-Small)
+python3 -m src.ingestion.news_crawler
+
+# 4. Optional: Forward guidance extraction from con-call PDFs (RTX 3060 Qwen-2.5-14B)
+sudo snap start ollama
+python3 -m src.intelligence.drishti_pdf_parser
+sudo snap stop ollama
+
+# 5. Compute segregated Large, Mid & Small Cap Top 10 leaderboards
+python3 -m src.pipelines.run_ranking
+```
+
+### 3. Launch Executive Terminal UI
+```bash
+make run-ui   # Opens at http://localhost:8501 (Ctrl+C to stop)
+```
+
+### 4. Clean Shutdown (Release All RAM & GPU VRAM)
+```bash
+# One-command full shutdown (stops TimescaleDB, Ollama, and Docker):
+make shutdown
+
+# Or stop individual services manually:
+make db-down
+sudo snap stop ollama
+sudo systemctl stop docker
+```
