@@ -16,7 +16,7 @@ def fetch_company_inputs_from_db() -> list[CompanyAnalysisInput]:
     inputs = []
     with engine.connect() as conn:
         companies = conn.execute(text("""
-            SELECT nse_symbol, company_name, cap_tier, is_financial_sector
+            SELECT nse_symbol, company_name, cap_tier, is_financial_sector, COALESCE(market_cap_cr, 0)
             FROM companies
             WHERE cap_tier IN ('LARGE_CAP', 'MID_CAP', 'SMALL_CAP')
             ORDER BY mcap_rank ASC
@@ -68,18 +68,32 @@ def fetch_company_inputs_from_db() -> list[CompanyAnalysisInput]:
             for r in guid_rows
         }
 
-        for sym, name, cap_tier, is_fin in companies:
+        for sym, name, cap_tier, is_fin, mcap_cr in companies:
             history = fin_by_sym.get(sym, [])
             if len(history) < 3:
                 continue
 
             guidance_score, say_vs_do = guid_by_sym.get(sym, (65.0, 1.0))
 
-            # Deterministic FCF-based valuation & balance-sheet quality proxy (0-100)
+            # True P/FCF Valuation Multiple (60%) + FCF Margin Quality (40%)
             latest = history[-1]
+            recent_3y = history[-3:]
+            cash_series = sorted(
+                (r.cfo if is_fin else (r.cfo - r.capex)) for r in recent_3y
+            )
+            norm_cash = cash_series[len(cash_series) // 2]  # 3Y median FCF (or CFO for financials)
+
+            if float(mcap_cr) > 0 and norm_cash > 0:
+                p_to_fcf = float(mcap_cr) / norm_cash
+                # 12x P/FCF -> ~100 pts, 25x -> ~74 pts, 50x -> ~35 pts, >=75x -> 20 pts
+                multiple_pts = min(100.0, max(20.0, 118.0 - (p_to_fcf * 1.75)))
+            else:
+                multiple_pts = 25.0
+
             fcf = latest.cfo - latest.capex
             fcf_margin = (fcf / max(latest.revenue, 1.0)) * 100.0
-            val_flow_score = min(100.0, max(35.0, 55.0 + fcf_margin * 1.5))
+            margin_pts = min(100.0, max(25.0, 55.0 + fcf_margin * 1.5))
+            val_flow_score = (0.60 * multiple_pts) + (0.40 * margin_pts)
 
             inputs.append(
                 CompanyAnalysisInput(
