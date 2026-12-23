@@ -1,0 +1,20 @@
+services:
+  arthadrishti-db:
+    image: timescale/timescaledb-ha:pg16
+    container_name: arthadrishti_postgres
+    restart: "no"
+    user: "1000:1000"
+    environment:
+      POSTGRES_DB: arthadrishti
+      POSTGRES_USER: artha_admin
+      POSTGRES_PASSWORD: artha_secure_local_2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - ../dbdata:/home/postgres/pgdata/data
+      - ../db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artha_admin -d arthadrishti"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

@@ -1,0 +1,10 @@
+.venv/
+dbdata/
+data/raw_pdfs/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.env
+*.log
+.coverage
