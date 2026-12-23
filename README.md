@@ -47,6 +47,8 @@
               |           Streamlit + Plotly UI (localhost:8501)        |
               +---------------------------------------------------------+
 
+```
+
 ## Quickstart & Daily Operations Runbook
 
 ### 1. Start Local Infrastructure (Manual-Boot Safe)
